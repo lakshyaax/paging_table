@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PageSim — Paging & Page Table Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg: #0a0e1a;
+  --surface: #111827;
+  --surface2: #1a2235;
+  --border: #1e2d47;
+  --blue: #3b82f6;
+  --blue-dim: #1d4ed8;
+  --cyan: #06b6d4;
+  --green: #10b981;
+  --red: #ef4444;
+  --amber: #f59e0b;
+  --purple: #8b5cf6;
+  --text: #e2e8f0;
+  --text-dim: #64748b;
+  --text-muted: #334155;
+  --mono: 'Space Mono', monospace;
+  --sans: 'Syne', sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;overflow-x:hidden}
+
+/* NAV */
+nav{display:flex;align-items:center;justify-content:space-between;padding:16px 32px;border-bottom:1px solid var(--border);background:rgba(10,14,26,0.95);backdrop-filter:blur(12px);position:sticky;top:0;z-index:100}
+.logo{font-size:1.3rem;font-weight:800;color:var(--cyan);letter-spacing:-1px}
+.logo span{color:var(--blue)}
+.nav-links{display:flex;gap:24px}
+.nav-links a{color:var(--text-dim);text-decoration:none;font-size:0.85rem;font-weight:600;letter-spacing:0.5px;transition:color 0.2s}
+.nav-links a:hover{color:var(--cyan)}
+.nav-badge{background:var(--blue-dim);color:var(--blue);font-family:var(--mono);font-size:0.7rem;padding:4px 10px;border-radius:4px;border:1px solid var(--blue)}
+
+/* HERO */
+.hero{padding:80px 32px 60px;text-align:center;position:relative;overflow:hidden}
+.hero::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 80% 60% at 50% 0%,rgba(59,130,246,0.12),transparent);pointer-events:none}
+.hero-tag{font-family:var(--mono);font-size:0.75rem;color:var(--cyan);letter-spacing:2px;margin-bottom:20px;opacity:0.8}
+.hero h1{font-size:clamp(2.2rem,6vw,4.5rem);font-weight:800;line-height:1.05;margin-bottom:16px;background:linear-gradient(135deg,#fff 30%,var(--cyan));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.hero p{color:var(--text-dim);font-size:1.05rem;max-width:560px;margin:0 auto 36px;line-height:1.7}
+.hero-btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.btn{padding:12px 24px;border-radius:6px;font-family:var(--sans);font-weight:700;font-size:0.9rem;cursor:pointer;transition:all 0.2s;border:none;text-decoration:none;display:inline-flex;align-items:center;gap:8px}
+.btn-primary{background:var(--blue);color:#fff}
+.btn-primary:hover{background:var(--blue-dim);transform:translateY(-1px)}
+.btn-secondary{background:transparent;color:var(--cyan);border:1px solid var(--cyan)}
+.btn-secondary:hover{background:rgba(6,182,212,0.1)}
+
+/* TABS */
+.tabs{display:flex;gap:4px;padding:0 32px;border-bottom:1px solid var(--border);margin-bottom:0;overflow-x:auto}
+.tab{padding:12px 20px;font-family:var(--sans);font-weight:600;font-size:0.85rem;color:var(--text-dim);cursor:pointer;border-bottom:2px solid transparent;transition:all 0.2s;white-space:nowrap}
+.tab.active{color:var(--cyan);border-bottom-color:var(--cyan)}
+.tab:hover:not(.active){color:var(--text)}
+.tab-content{display:none;padding:28px 32px}
+.tab-content.active{display:block}
+
+/* SIM LAYOUT */
+.sim-grid{display:grid;grid-template-columns:320px 1fr;gap:20px;align-items:start}
+@media(max-width:900px){.sim-grid{grid-template-columns:1fr}}
+
+/* PANELS */
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.panel-header{padding:14px 18px;background:var(--surface2);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+.panel-title{font-family:var(--mono);font-size:0.8rem;font-weight:700;color:var(--text-dim);letter-spacing:1px;text-transform:uppercase}
+.dot{width:8px;height:8px;border-radius:50%}
+.panel-body{padding:16px}
+
+/* CONTROLS */
+.form-group{margin-bottom:14px}
+.form-label{font-family:var(--mono);font-size:0.72rem;color:var(--text-dim);letter-spacing:1px;display:block;margin-bottom:6px}
+.form-control{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:9px 12px;color:var(--text);font-family:var(--mono);font-size:0.85rem;outline:none;transition:border-color 0.2s}
+.form-control:focus{border-color:var(--blue)}
+select.form-control option{background:var(--surface)}
+.btn-run{width:100%;padding:12px;background:linear-gradient(135deg,var(--blue),var(--cyan));color:#fff;font-family:var(--sans);font-weight:700;font-size:0.95rem;border:none;border-radius:6px;cursor:pointer;transition:opacity 0.2s;margin-top:6px}
+.btn-run:hover{opacity:0.9}
+.btn-run:disabled{opacity:0.4;cursor:not-allowed}
+.btn-sm{padding:6px 14px;font-size:0.8rem;border-radius:5px}
+
+/* STATS ROW */
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+@media(max-width:700px){.stats-row{grid-template-columns:repeat(2,1fr)}}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px 12px;text-align:center}
+.stat-val{font-family:var(--mono);font-size:1.5rem;font-weight:700;line-height:1}
+.stat-label{font-size:0.72rem;color:var(--text-dim);margin-top:4px;font-family:var(--mono);letter-spacing:0.5px}
+.c-blue{color:var(--blue)} .c-green{color:var(--green)} .c-red{color:var(--red)} .c-amber{color:var(--amber)}
+
+/* PAGE TABLE */
+.pt-table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:0.78rem}
+.pt-table th{background:var(--surface2);color:var(--text-dim);padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);font-weight:700;letter-spacing:0.5px}
+.pt-table td{padding:7px 10px;border-bottom:1px solid rgba(30,45,71,0.5);transition:background 0.3s}
+.pt-table tr:hover td{background:rgba(59,130,246,0.05)}
+.pt-table .pg-num{color:var(--text-dim)}
+.badge{display:inline-block;padding:2px 8px;border-radius:3px;font-size:0.7rem;font-weight:700;font-family:var(--mono)}
+.badge-green{background:rgba(16,185,129,0.15);color:var(--green);border:1px solid rgba(16,185,129,0.3)}
+.badge-red{background:rgba(239,68,68,0.15);color:var(--red);border:1px solid rgba(239,68,68,0.3)}
+.badge-amber{background:rgba(245,158,11,0.15);color:var(--amber);border:1px solid rgba(245,158,11,0.3)}
+.badge-blue{background:rgba(59,130,246,0.15);color:var(--blue);border:1px solid rgba(59,130,246,0.3)}
+.badge-purple{background:rgba(139,92,246,0.15);color:var(--purple);border:1px solid rgba(139,92,246,0.3)}
+
+/* MEMORY GRID */
+.mem-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.mem-frame{aspect-ratio:1;border-radius:5px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--mono);font-size:0.6rem;cursor:pointer;transition:all 0.3s;border:1px solid transparent;position:relative}
+.mem-frame .fn{font-size:0.65rem;font-weight:700;color:var(--text-dim)}
+.mem-frame .pg{font-size:0.55rem;margin-top:1px}
+.mem-frame.free{background:var(--surface2);border-color:var(--border)}
+.mem-frame.free .fn{color:var(--text-muted)}
+.mem-frame.used{background:rgba(59,130,246,0.12);border-color:rgba(59,130,246,0.35)}
+.mem-frame.used .pg{color:var(--blue)}
+.mem-frame.evicted{background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.3)}
+.mem-frame.evicted .pg{color:var(--red)}
+.mem-frame.loaded{background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.3)}
+.mem-frame.loaded .pg{color:var(--green)}
+.mem-frame.hit{background:rgba(6,182,212,0.15);border-color:var(--cyan);box-shadow:0 0 12px rgba(6,182,212,0.3)}
+.mem-frame.hit .pg{color:var(--cyan)}
+
+/* TLB */
+.tlb-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.tlb-entry{background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:8px 10px;font-family:var(--mono);font-size:0.75rem;display:flex;justify-content:space-between;align-items:center;transition:all 0.3s}
+.tlb-entry.hit{border-color:var(--cyan);background:rgba(6,182,212,0.08)}
+.tlb-entry.miss{border-color:var(--red);background:rgba(239,68,68,0.05);opacity:0.6}
+.tlb-tag{color:var(--text-dim)}
+.tlb-val{color:var(--text);font-weight:700}
+
+/* LOG */
+.log-container{height:220px;overflow-y:auto;font-family:var(--mono);font-size:0.77rem;background:var(--bg);border-radius:6px;padding:10px 12px;border:1px solid var(--border)}
+.log-container::-webkit-scrollbar{width:4px}
+.log-container::-webkit-scrollbar-track{background:var(--surface)}
+.log-container::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.log-entry{padding:4px 0;border-bottom:1px solid rgba(30,45,71,0.4);line-height:1.5}
+.log-entry:last-child{border-bottom:none}
+.log-time{color:var(--text-muted)}
+.log-hit{color:var(--green)}
+.log-miss{color:var(--amber)}
+.log-fault{color:var(--red)}
+.log-info{color:var(--blue)}
+
+/* TRANSLATION BOX */
+.trans-box{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:16px;font-family:var(--mono);font-size:0.82rem;margin-bottom:16px;min-height:80px}
+.trans-step{display:flex;align-items:center;gap:10px;padding:5px 0;animation:fadeSlide 0.3s ease}
+.trans-arrow{color:var(--text-muted)}
+@keyframes fadeSlide{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:translateX(0)}}
+.addr-highlight{color:var(--cyan);font-weight:700}
+.frame-highlight{color:var(--green);font-weight:700}
+.fault-highlight{color:var(--red);font-weight:700}
+
+/* CHART */
+.chart-container{padding:16px}
+canvas{width:100%!important}
+
+/* COMPARE */
+.compare-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:12px}
+@media(max-width:700px){.compare-grid{grid-template-columns:1fr}}
+.algo-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px}
+.algo-name{font-family:var(--mono);font-weight:700;font-size:0.9rem;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.algo-stat{display:flex;justify-content:space-between;font-family:var(--mono);font-size:0.78rem;padding:5px 0;border-bottom:1px solid var(--border)}
+.algo-stat:last-child{border-bottom:none}
+.algo-stat-label{color:var(--text-dim)}
+.algo-stat-val{font-weight:700}
+
+/* ABOUT */
+.about-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.about-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px}
+.about-icon{font-size:1.8rem;margin-bottom:12px}
+.about-card h3{font-weight:700;font-size:1rem;margin-bottom:8px}
+.about-card p{color:var(--text-dim);font-size:0.85rem;line-height:1.7}
+.section-title{font-size:1.4rem;font-weight:800;margin-bottom:6px}
+.section-sub{color:var(--text-dim);font-size:0.9rem;margin-bottom:24px}
+
+/* FOOTER */
+footer{padding:28px 32px;border-top:1px solid var(--border);text-align:center;color:var(--text-muted);font-family:var(--mono);font-size:0.75rem;margin-top:40px}
+
+/* ANIMATIONS */
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}
+.pulsing{animation:pulse 1.2s ease infinite}
+@keyframes flash{0%{box-shadow:0 0 0 0 rgba(239,68,68,0.6)}100%{box-shadow:0 0 0 16px rgba(239,68,68,0)}}
+.flash-red{animation:flash 0.5s ease}
+@keyframes flashGreen{0%{box-shadow:0 0 0 0 rgba(16,185,129,0.6)}100%{box-shadow:0 0 0 16px rgba(16,185,129,0)}}
+.flash-green{animation:flashGreen 0.5s ease}
+
+.scroll-reveal{opacity:0;transform:translateY(20px);transition:opacity 0.5s ease,transform 0.5s ease}
+.scroll-reveal.visible{opacity:1;transform:none}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="logo">Page<span>Sim</span></div>
+  <div class="nav-links">
+    <a href="#" onclick="showTab('simulator')">Simulator</a>
+    <a href="#" onclick="showTab('compare')">Compare</a>
+    <a href="#" onclick="showTab('about')">About</a>
+  </div>
+  <div class="nav-badge">v1.0 — OS Memory Lab</div>
+</nav>
+
+<div class="hero scroll-reveal">
+  <div class="hero-tag">// OPERATING SYSTEMS — MEMORY MANAGEMENT</div>
+  <h1>Paging & Page<br/>Table Simulator</h1>
+  <p>Simulate address translation, TLB lookups, page faults, and replacement algorithms — all in real time, in your browser.</p>
+  <div class="hero-btns">
+    <button class="btn btn-primary" onclick="showTab('simulator');document.querySelector('.tabs').scrollIntoView({behavior:'smooth'})">▶ Launch Simulator</button>
+    <button class="btn btn-secondary" onclick="showTab('about')">Learn How It Works</button>
+  </div>
+</div>
+
+<div class="tabs" id="main-tabs">
+  <div class="tab active" onclick="showTab('simulator')">⚡ Simulator</div>
+  <div class="tab" onclick="showTab('compare')">📊 Algorithm Comparison</div>
+  <div class="tab" onclick="showTab('about')">📖 About Paging</div>
+</div>
+
+<!-- ===== SIMULATOR TAB ===== -->
+<div class="tab-content active" id="tab-simulator">
+  <div class="stats-row" id="stats-row">
+    <div class="stat-card"><div class="stat-val c-blue" id="s-refs">0</div><div class="stat-label">References</div></div>
+    <div class="stat-card"><div class="stat-val c-green" id="s-hits">0</div><div class="stat-label">TLB Hits</div></div>
+    <div class="stat-card"><div class="stat-val c-red" id="s-faults">0</div><div class="stat-label">Page Faults</div></div>
+    <div class="stat-card"><div class="stat-val c-amber" id="s-ratio">—</div><div class="stat-label">Hit Ratio</div></div>
+  </div>
+
+  <div class="sim-grid">
+    <!-- LEFT: Controls -->
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="panel">
+        <div class="panel-header"><div class="dot" style="background:var(--blue)"></div><span class="panel-title">Configuration</span></div>
+        <div class="panel-body">
+          <div class="form-group">
+            <label class="form-label">Page Size (bytes)</label>
+            <select class="form-control" id="cfg-pagesize">
+              <option value="256">256</option>
+              <option value="512" selected>512</option>
+              <option value="1024">1024</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Physical Frames</label>
+            <select class="form-control" id="cfg-frames">
+              <option value="8">8 frames</option>
+              <option value="16" selected>16 frames</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Total Pages (Logical)</label>
+            <select class="form-control" id="cfg-pages">
+              <option value="16">16 pages</option>
+              <option value="32" selected>32 pages</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Replacement Algorithm</label>
+            <select class="form-control" id="cfg-algo">
+              <option value="fifo">FIFO</option>
+              <option value="lru" selected>LRU</option>
+              <option value="opt">Optimal (OPT)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">TLB Size</label>
+            <select class="form-control" id="cfg-tlb">
+              <option value="4">4 entries</option>
+              <option value="8" selected>8 entries</option>
+            </select>
+          </div>
+          <button class="btn-run" onclick="resetSim()">⟳ Initialize Simulation</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header"><div class="dot" style="background:var(--cyan)"></div><span class="panel-title">Address Input</span></div>
+        <div class="panel-body">
+          <div class="form-group">
+            <label class="form-label">Logical Address (decimal)</label>
+            <input class="form-control" id="inp-addr" type="number" min="0" max="16383" placeholder="e.g. 3456" onkeydown="if(event.key==='Enter')translateAddr()"/>
+          </div>
+          <button class="btn-run" onclick="translateAddr()">→ Translate Address</button>
+          <div style="margin-top:10px;display:flex;gap:8px">
+            <button class="btn btn-secondary btn-sm" onclick="randomAddr()" style="flex:1">🎲 Random</button>
+            <button class="btn btn-secondary btn-sm" onclick="runBatch()" style="flex:1">⚡ Run 10</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TLB Panel -->
+      <div class="panel">
+        <div class="panel-header"><div class="dot" style="background:var(--amber)"></div><span class="panel-title">TLB State</span></div>
+        <div class="panel-body">
+          <div class="tlb-grid" id="tlb-display"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Visualizations -->
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <!-- Translation result -->
+      <div class="panel">
+        <div class="panel-header"><div class="dot" style="background:var(--green)"></div><span class="panel-title">Address Translation Trace</span></div>
+        <div class="panel-body">
+          <div class="trans-box" id="trans-trace">
+            <div style="color:var(--text-muted);font-family:var(--mono);font-size:0.78rem">// Enter a logical address and click Translate</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Memory Grid -->
+      <div class="panel">
+        <div class="panel-header"><div class="dot" style="background:var(--purple)"></div><span class="panel-title">Physical Memory — Frame View</span>
+          <span style="margin-left:auto;font-family:var(--mono);font-size:0.7rem;color:var(--text-dim)" id="mem-legend">🟦 Used &nbsp;🟩 Just Loaded &nbsp;🟥 Evicted &nbsp;⬜ Free</span>
+        </div>
+        <div class="panel-body">
+          <div class="mem-grid" id="mem-grid"></div>
+        </div>
+      </div>
+
+      <!-- Page Table -->
+      <div class="panel">
+        <div class="panel-header"><div class="dot" style="background:var(--red)"></div><span class="panel-title">Page Table</span>
+          <span style="margin-left:auto" id="pt-scroll-note" style="font-family:var(--mono);font-size:0.7rem;color:var(--text-muted)"></span>
+        </div>
+        <div style="max-height:220px;overflow-y:auto">
+          <table class="pt-table" id="pt-table">
+            <thead><tr><th>Page #</th><th>Frame #</th><th>Valid</th><th>Dirty</th><th>Ref</th><th>Last Used</th></tr></thead>
+            <tbody id="pt-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Event Log -->
+      <div class="panel">
+        <div class="panel-header"><div class="dot" style="background:var(--text-dim)"></div><span class="panel-title">Event Log</span>
+          <button class="btn btn-secondary btn-sm" onclick="clearLog()" style="margin-left:auto">Clear</button>
+        </div>
+        <div class="panel-body" style="padding:10px 14px">
+          <div class="log-container" id="event-log">
+            <div class="log-entry"><span class="log-info">// Simulation ready. Initialize and enter an address.</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== COMPARE TAB ===== -->
+<div class="tab-content" id="tab-compare">
+  <div class="section-title">Algorithm Comparison</div>
+  <div class="section-sub">Run the same reference string under FIFO, LRU, and Optimal to compare page fault rates.</div>
+
+  <div class="panel" style="margin-bottom:20px">
+    <div class="panel-header"><div class="dot" style="background:var(--blue)"></div><span class="panel-title">Comparison Settings</span></div>
+    <div class="panel-body" style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:12px;align-items:end">
+      <div class="form-group" style="margin:0">
+        <label class="form-label">Frames</label>
+        <select class="form-control" id="cmp-frames">
+          <option value="3">3</option>
+          <option value="4" selected>4</option>
+          <option value="5">5</option>
+        </select>
+      </div>
+      <div class="form-group" style="margin:0">
+        <label class="form-label">Reference Length</label>
+        <select class="form-control" id="cmp-len">
+          <option value="15">15</option>
+          <option value="20" selected>20</option>
+          <option value="30">30</option>
+        </select>
+      </div>
+      <div class="form-group" style="margin:0">
+        <label class="form-label">Page Range (0–N)</label>
+        <select class="form-control" id="cmp-range">
+          <option value="8">0–7</option>
+          <option value="10" selected>0–9</option>
+          <option value="12">0–11</option>
+        </select>
+      </div>
+      <button class="btn-run" style="width:auto;padding:12px 24px" onclick="runComparison()">▶ Run</button>
+    </div>
+    <div class="panel-body" style="padding-top:0">
+      <label class="form-label">Custom Reference String (space-separated, optional)</label>
+      <input class="form-control" id="cmp-ref" placeholder="e.g. 1 2 3 4 1 2 5 1 2 3 4 5"/>
+    </div>
+  </div>
+
+  <div id="cmp-ref-display" style="font-family:var(--mono);font-size:0.8rem;color:var(--text-dim);margin-bottom:16px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:6px;display:none"></div>
+
+  <div class="compare-grid" id="compare-grid"></div>
+
+  <div class="panel" style="margin-top:20px">
+    <div class="panel-header"><div class="dot" style="background:var(--cyan)"></div><span class="panel-title">Fault Timeline — All Algorithms</span></div>
+    <div class="chart-container">
+      <canvas id="cmp-chart" height="200"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- ===== ABOUT TAB ===== -->
+<div class="tab-content" id="tab-about">
+  <div class="section-title">Understanding Paging</div>
+  <div class="section-sub">Core concepts behind the simulation.</div>
+
+  <div class="about-grid">
+    <div class="about-card scroll-reveal">
+      <div class="about-icon">🧩</div>
+      <h3>What is Paging?</h3>
+      <p>Paging divides a process's logical memory into fixed-size blocks called <strong>pages</strong>, and physical memory into same-size <strong>frames</strong>. The OS maps pages to frames, eliminating external fragmentation.</p>
+    </div>
+    <div class="about-card scroll-reveal">
+      <div class="about-icon">📋</div>
+      <h3>Page Table</h3>
+      <p>A per-process data structure maintained by the OS. Each entry stores the frame number for a given page, along with <strong>valid</strong>, <strong>dirty</strong>, and <strong>referenced</strong> bits that track page status.</p>
+    </div>
+    <div class="about-card scroll-reveal">
+      <div class="about-icon">⚡</div>
+      <h3>TLB — Translation Lookaside Buffer</h3>
+      <p>A small, fast cache in the MMU that stores recent page-to-frame translations. A <strong>TLB hit</strong> avoids a slow page table lookup; a <strong>miss</strong> triggers a full table walk and TLB update.</p>
+    </div>
+    <div class="about-card scroll-reveal">
+      <div class="about-icon">💥</div>
+      <h3>Page Fault</h3>
+      <p>Occurs when a referenced page is not in physical memory (valid bit = 0). The OS must load the page from disk into a free frame, potentially evicting another page using a replacement algorithm.</p>
+    </div>
+    <div class="about-card scroll-reveal">
+      <div class="about-icon">🔄</div>
+      <h3>FIFO Replacement</h3>
+      <p>Evicts the page that has been in memory the <strong>longest</strong>. Simple to implement using a queue. May suffer from Belady's Anomaly — more frames can cause more faults in rare cases.</p>
+    </div>
+    <div class="about-card scroll-reveal">
+      <div class="about-icon">🧠</div>
+      <h3>LRU Replacement</h3>
+      <p>Evicts the <strong>Least Recently Used</strong> page, based on the principle of temporal locality. More accurate than FIFO; approximated in real OS implementations using reference bits or clocks.</p>
+    </div>
+    <div class="about-card scroll-reveal">
+      <div class="about-icon">🔮</div>
+      <h3>Optimal (OPT)</h3>
+      <p>Evicts the page that will <strong>not be used for the longest time</strong> in the future. Theoretically optimal but requires future knowledge — used as a benchmark to evaluate other algorithms.</p>
+    </div>
+    <div class="about-card scroll-reveal">
+      <div class="about-icon">🗺️</div>
+      <h3>Address Translation</h3>
+      <p>A logical address is split into a <strong>page number</strong> (p) and <strong>offset</strong> (d). The page table maps p → frame f. The physical address = f × page_size + d.</p>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:28px">
+    <div class="panel-header"><div class="dot" style="background:var(--green)"></div><span class="panel-title">Address Translation Flow</span></div>
+    <div class="panel-body">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:20px 0;font-family:var(--mono);font-size:0.82rem">
+        <div style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:10px 16px;text-align:center"><div style="color:var(--text-dim);font-size:0.7rem">CPU</div><div style="color:var(--cyan);font-weight:700">Logical Addr</div></div>
+        <div style="color:var(--text-muted)">→</div>
+        <div style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:10px 16px;text-align:center"><div style="color:var(--text-dim);font-size:0.7rem">MMU</div><div style="color:var(--amber);font-weight:700">Split p | d</div></div>
+        <div style="color:var(--text-muted)">→</div>
+        <div style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:10px 16px;text-align:center"><div style="color:var(--text-dim);font-size:0.7rem">Check</div><div style="color:var(--cyan);font-weight:700">TLB Hit?</div></div>
+        <div style="color:var(--text-muted)">→ miss →</div>
+        <div style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:10px 16px;text-align:center"><div style="color:var(--text-dim);font-size:0.7rem">RAM</div><div style="color:var(--purple);font-weight:700">Page Table</div></div>
+        <div style="color:var(--text-muted)">→ fault →</div>
+        <div style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:10px 16px;text-align:center"><div style="color:var(--text-dim);font-size:0.7rem">Disk</div><div style="color:var(--red);font-weight:700">Load Page</div></div>
+        <div style="color:var(--text-muted)">→</div>
+        <div style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:10px 16px;text-align:center"><div style="color:var(--text-dim);font-size:0.7rem">Result</div><div style="color:var(--green);font-weight:700">Phys Addr</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>PageSim — Paging & Page Table Simulator &nbsp;|&nbsp; Operating Systems Memory Management Project &nbsp;|&nbsp; 2025–2026</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script>
+// ===== STATE =====
+let state = {
+  pageSize: 512, numFrames: 16, numPages: 32, tlbSize: 8, algo: 'lru',
+  pageTable: [], frames: [], tlb: [], fifoQueue: [], lruOrder: [],
+  refs: 0, hits: 0, faults: 0, time: 0, faultHistory: [],
+  lastTranslation: null, futureRef: []
+};
+
+function initState() {
+  state.pageSize = parseInt(document.getElementById('cfg-pagesize').value);
+  state.numFrames = parseInt(document.getElementById('cfg-frames').value);
+  state.numPages = parseInt(document.getElementById('cfg-pages').value);
+  state.tlbSize = parseInt(document.getElementById('cfg-tlb').value);
+  state.algo = document.getElementById('cfg-algo').value;
+  state.pageTable = Array.from({length: state.numPages}, (_,i) => ({page:i, frame:-1, valid:false, dirty:false, ref:false, lastUsed:-1}));
+  state.frames = Array.from({length: state.numFrames}, (_,i) => ({id:i, page:-1, status:'free'}));
+  state.tlb = [];
+  state.fifoQueue = [];
+  state.lruOrder = [];
+  state.refs = 0; state.hits = 0; state.faults = 0; state.time = 0;
+  state.faultHistory = [];
+}
+
+function resetSim() {
+  initState();
+  renderAll();
+  document.getElementById('trans-trace').innerHTML = '<div style="color:var(--text-muted);font-family:var(--mono);font-size:0.78rem">// Simulation initialized. Enter a logical address.</div>';
+  document.getElementById('event-log').innerHTML = '<div class="log-entry"><span class="log-info">// Simulation initialized. Ready.</span></div>';
+  updateStats();
+}
+
+// ===== TRANSLATION =====
+function translateAddr() {
+  const addrInput = document.getElementById('inp-addr').value;
+  if (addrInput === '') return;
+  const addr = parseInt(addrInput);
+  const maxAddr = state.numPages * state.pageSize - 1;
+  if (isNaN(addr) || addr < 0 || addr > maxAddr) {
+    alert(`Address must be 0–${maxAddr}`);
+    return;
+  }
+  performTranslation(addr);
+  document.getElementById('inp-addr').value = '';
+}
+
+function randomAddr() {
+  const maxAddr = state.numPages * state.pageSize - 1;
+  document.getElementById('inp-addr').value = Math.floor(Math.random() * (maxAddr + 1));
+  translateAddr();
+}
+
+function runBatch() {
+  for (let i = 0; i < 10; i++) {
+    const maxAddr = state.numPages * state.pageSize - 1;
+    const addr = Math.floor(Math.random() * (maxAddr + 1));
+    performTranslation(addr, true);
+  }
+  renderAll(); updateStats();
+}
+
+function performTranslation(addr, silent = false) {
+  state.refs++;
+  state.time++;
+  const pageNum = Math.floor(addr / state.pageSize);
+  const offset = addr % state.pageSize;
+  let steps = [];
+  let isTLBHit = false, isPageFault = false, evictedPage = -1, loadedFrame = -1;
+
+  steps.push(`<span class="log-info">Logical addr: <span class="addr-highlight">0x${addr.toString(16).toUpperCase().padStart(4,'0')}</span> (${addr})</span>`);
+  steps.push(`<span class="log-info">Page# = <span class="addr-highlight">${pageNum}</span>, Offset = <span class="addr-highlight">${offset}</span></span>`);
+
+  // TLB Lookup
+  const tlbEntry = state.tlb.find(e => e.page === pageNum);
+  if (tlbEntry) {
+    isTLBHit = true;
+    state.hits++;
+    tlbEntry.lastUsed = state.time;
+    loadedFrame = tlbEntry.frame;
+    steps.push(`<span class="log-hit">✓ TLB Hit → Frame: <span class="frame-highlight">${loadedFrame}</span></span>`);
+    updateLRU(pageNum);
+  } else {
+    steps.push(`<span class="log-miss">✗ TLB Miss → Page Table Lookup</span>`);
+    const ptEntry = state.pageTable[pageNum];
+    if (ptEntry && ptEntry.valid) {
+      loadedFrame = ptEntry.frame;
+      steps.push(`<span class="log-hit">✓ Page Table Hit → Frame: <span class="frame-highlight">${loadedFrame}</span></span>`);
+      updateTLB(pageNum, loadedFrame);
+      updateLRU(pageNum);
+    } else {
+      isPageFault = true;
+      state.faults++;
+      steps.push(`<span class="log-fault">⚡ PAGE FAULT — Page ${pageNum} not in memory!</span>`);
+      const result = handlePageFault(pageNum);
+      evictedPage = result.evicted;
+      loadedFrame = result.frame;
+      if (evictedPage >= 0) steps.push(`<span class="log-fault">Evicted Page <span class="fault-highlight">${evictedPage}</span> from Frame ${loadedFrame}</span>`);
+      steps.push(`<span class="log-hit">Page ${pageNum} loaded → Frame: <span class="frame-highlight">${loadedFrame}</span></span>`);
+      updateTLB(pageNum, loadedFrame);
+    }
+  }
+
+  // Update page table entry
+  if (state.pageTable[pageNum]) {
+    state.pageTable[pageNum].ref = true;
+    state.pageTable[pageNum].lastUsed = state.time;
+  }
+
+  const physAddr = loadedFrame * state.pageSize + offset;
+  steps.push(`<span class="log-info">Physical addr: <span class="frame-highlight">0x${physAddr.toString(16).toUpperCase().padStart(5,'0')}</span> (${physAddr})</span>`);
+
+  state.faultHistory.push({time: state.refs, faults: state.faults});
+
+  // Highlight frames
+  state.frames.forEach(f => { if (f.status !== 'free') f.status = 'used'; });
+  if (isPageFault && evictedPage >= 0) {
+    const evFrame = state.frames.find(f => f.page === pageNum);
+    if (evFrame) evFrame.status = 'loaded';
+  } else if (!isPageFault) {
+    const hf = state.frames.find(f => f.page === pageNum);
+    if (hf) hf.status = 'hit';
+  }
+
+  if (!silent) {
+    renderAll();
+    const trace = document.getElementById('trans-trace');
+    trace.innerHTML = steps.map(s => `<div class="trans-step">${s}</div>`).join('');
+    addLog(addr, pageNum, isTLBHit, isPageFault, loadedFrame, physAddr, evictedPage);
+  }
+  updateStats();
+}
+
+function handlePageFault(pageNum) {
+  const freeFrame = state.frames.find(f => f.page === -1);
+  if (freeFrame) {
+    freeFrame.page = pageNum; freeFrame.status = 'loaded';
+    state.pageTable[pageNum] = {page: pageNum, frame: freeFrame.id, valid: true, dirty: false, ref: true, lastUsed: state.time};
+    state.fifoQueue.push(pageNum);
+    if (!state.lruOrder.includes(pageNum)) state.lruOrder.push(pageNum);
+    return {frame: freeFrame.id, evicted: -1};
+  }
+  let victimPage = -1;
+  if (state.algo === 'fifo') {
+    victimPage = state.fifoQueue.shift();
+  } else if (state.algo === 'lru') {
+    let minTime = Infinity, minPage = -1;
+    state.lruOrder.forEach(p => {
+      if (state.pageTable[p] && state.pageTable[p].valid && state.pageTable[p].lastUsed < minTime) {
+        minTime = state.pageTable[p].lastUsed; minPage = p;
+      }
+    });
+    victimPage = minPage;
+    state.lruOrder = state.lruOrder.filter(p => p !== victimPage);
+  } else { // OPT - just use FIFO as approximation for live sim
+    victimPage = state.fifoQueue.shift();
+  }
+  const victimFrame = state.frames.find(f => f.page === victimPage);
+  if (victimFrame) {
+    victimFrame.page = pageNum; victimFrame.status = 'loaded';
+    state.pageTable[victimPage] = {...state.pageTable[victimPage], valid: false, frame: -1};
+    state.pageTable[pageNum] = {page: pageNum, frame: victimFrame.id, valid: true, dirty: false, ref: true, lastUsed: state.time};
+    state.tlb = state.tlb.filter(e => e.page !== victimPage);
+    state.fifoQueue.push(pageNum);
+    if (!state.lruOrder.includes(pageNum)) state.lruOrder.push(pageNum);
+    return {frame: victimFrame.id, evicted: victimPage};
+  }
+  return {frame: 0, evicted: -1};
+}
+
+function updateTLB(page, frame) {
+  state.tlb = state.tlb.filter(e => e.page !== page);
+  if (state.tlb.length >= state.tlbSize) {
+    // Evict LRU from TLB
+    let min = Infinity, minI = 0;
+    state.tlb.forEach((e,i) => { if (e.lastUsed < min) {min=e.lastUsed; minI=i;} });
+    state.tlb.splice(minI, 1);
+  }
+  state.tlb.push({page, frame, lastUsed: state.time});
+}
+
+function updateLRU(page) {
+  state.lruOrder = state.lruOrder.filter(p => p !== page);
+  state.lruOrder.push(page);
+  if (state.pageTable[page]) state.pageTable[page].lastUsed = state.time;
+}
+
+// ===== RENDER =====
+function renderAll() {
+  renderMemGrid();
+  renderPageTable();
+  renderTLB();
+}
+
+function renderMemGrid() {
+  const grid = document.getElementById('mem-grid');
+  grid.innerHTML = '';
+  state.frames.forEach(f => {
+    const el = document.createElement('div');
+    el.className = 'mem-frame ' + f.status;
+    el.innerHTML = `<span class="fn">F${f.id}</span><span class="pg">${f.page >= 0 ? 'P'+f.page : '—'}</span>`;
+    el.title = f.page >= 0 ? `Frame ${f.id} → Page ${f.page}` : `Frame ${f.id} — Free`;
+    grid.appendChild(el);
+  });
+}
+
+function renderPageTable() {
+  const tbody = document.getElementById('pt-body');
+  tbody.innerHTML = '';
+  state.pageTable.forEach(e => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="pg-num">${e.page}</td>
+      <td>${e.valid ? e.frame : '<span class="badge badge-red">—</span>'}</td>
+      <td><span class="badge ${e.valid ? 'badge-green' : 'badge-red'}">${e.valid ? 'YES' : 'NO'}</span></td>
+      <td><span class="badge ${e.dirty ? 'badge-amber' : 'badge-blue'}">${e.dirty ? 'Y' : 'N'}</span></td>
+      <td><span class="badge ${e.ref ? 'badge-purple' : 'badge-blue'}">${e.ref ? 'Y' : 'N'}</span></td>
+      <td>${e.lastUsed >= 0 ? 't='+e.lastUsed : '—'}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function renderTLB() {
+  const d = document.getElementById('tlb-display');
+  d.innerHTML = '';
+  for (let i = 0; i < state.tlbSize; i++) {
+    const entry = state.tlb.find(e => state.tlb.indexOf(e) === state.tlb.length - 1 - (state.tlbSize - 1 - i)) || state.tlb[i];
+    const occupied = state.tlb[i];
+    const el = document.createElement('div');
+    el.className = 'tlb-entry' + (occupied ? '' : ' miss');
+    el.innerHTML = occupied
+      ? `<span class="tlb-tag">P${occupied.page}</span><span class="tlb-val">→ F${occupied.frame}</span>`
+      : `<span class="tlb-tag">slot ${i}</span><span style="color:var(--text-muted)">empty</span>`;
+    d.appendChild(el);
+  }
+}
+
+function updateStats() {
+  document.getElementById('s-refs').textContent = state.refs;
+  document.getElementById('s-hits').textContent = state.hits;
+  document.getElementById('s-faults').textContent = state.faults;
+  const tlbRef = state.refs - state.faults;
+  document.getElementById('s-ratio').textContent = state.refs > 0 ? ((state.hits / state.refs) * 100).toFixed(1) + '%' : '—';
+}
+
+function addLog(addr, page, tlbHit, fault, frame, physAddr, evicted) {
+  const log = document.getElementById('event-log');
+  const t = `[t=${state.time}]`;
+  let html = `<div class="log-entry"><span class="log-time">${t} </span>`;
+  if (fault) html += `<span class="log-fault">PAGE FAULT P${page}${evicted>=0?' (evict P'+evicted+')':''} → F${frame}</span>`;
+  else if (tlbHit) html += `<span class="log-hit">TLB HIT P${page} → F${frame} → 0x${physAddr.toString(16).toUpperCase()}</span>`;
+  else html += `<span class="log-miss">TBL MISS P${page} → F${frame} → 0x${physAddr.toString(16).toUpperCase()}</span>`;
+  html += '</div>';
+  log.innerHTML += html;
+  log.scrollTop = log.scrollHeight;
+}
+
+function clearLog() { document.getElementById('event-log').innerHTML = ''; }
+
+// ===== COMPARISON =====
+let cmpChart = null;
+
+function runAlgo(algo, refs, numFrames) {
+  const frames = [];
+  const fifo = [];
+  const lastUsed = {};
+  let faults = 0;
+  const faultAt = [];
+  refs.forEach((page, idx) => {
+    if (frames.includes(page)) {
+      lastUsed[page] = idx;
+    } else {
+      faults++;
+      faultAt.push(idx);
+      if (frames.length < numFrames) {
+        frames.push(page);
+        fifo.push(page);
+      } else {
+        let victim;
+        if (algo === 'fifo') { victim = fifo.shift(); fifo.push(page); }
+        else if (algo === 'lru') {
+          let minT = Infinity;
+          frames.forEach(f => { if ((lastUsed[f]||0) < minT) {minT=lastUsed[f]||0;victim=f;} });
+        } else { // OPT
+          let farthest = -1;
+          frames.forEach(f => {
+            const next = refs.slice(idx+1).indexOf(f);
+            const d = next === -1 ? Infinity : next;
+            if (d > farthest) {farthest=d;victim=f;}
+          });
+        }
+        const vi = frames.indexOf(victim);
+        frames.splice(vi, 1, page);
+        if (algo === 'lru') { const fi = fifo.indexOf(victim); if(fi>=0)fifo.splice(fi,1); fifo.push(page); }
+      }
+      lastUsed[page] = idx;
+    }
+    if (algo === 'lru') lastUsed[page] = idx;
+  });
+  return {faults, faultAt};
+}
+
+function runComparison() {
+  const nFrames = parseInt(document.getElementById('cmp-frames').value);
+  const len = parseInt(document.getElementById('cmp-len').value);
+  const range = parseInt(document.getElementById('cmp-range').value);
+  const custom = document.getElementById('cmp-ref').value.trim();
+  let refs;
+  if (custom) {
+    refs = custom.split(/\s+/).map(Number).filter(n => !isNaN(n));
+  } else {
+    refs = Array.from({length: len}, () => Math.floor(Math.random() * range));
+  }
+
+  const refStr = `Reference String (${refs.length} refs): ${refs.join(' → ')}`;
+  const rd = document.getElementById('cmp-ref-display');
+  rd.textContent = refStr; rd.style.display = 'block';
+
+  const algos = [
+    {name:'FIFO', key:'fifo', color: '#3b82f6'},
+    {name:'LRU', key:'lru', color: '#10b981'},
+    {name:'Optimal (OPT)', key:'opt', color: '#f59e0b'}
+  ];
+  const results = algos.map(a => ({...a, ...runAlgo(a.key, refs, nFrames)}));
+  const best = Math.min(...results.map(r => r.faults));
+
+  const grid = document.getElementById('compare-grid');
+  grid.innerHTML = '';
+  results.forEach(r => {
+    const div = document.createElement('div');
+    div.className = 'algo-card';
+    div.style.borderColor = r.faults === best ? r.color : 'var(--border)';
+    div.innerHTML = `
+      <div class="algo-name" style="color:${r.color}">⬤ ${r.name} ${r.faults===best?'<span class="badge badge-green" style="margin-left:auto">BEST</span>':''}</div>
+      <div class="algo-stat"><span class="algo-stat-label">Page Faults</span><span class="algo-stat-val" style="color:var(--red)">${r.faults}</span></div>
+      <div class="algo-stat"><span class="algo-stat-label">Total Refs</span><span class="algo-stat-val">${refs.length}</span></div>
+      <div class="algo-stat"><span class="algo-stat-label">Frames Used</span><span class="algo-stat-val">${nFrames}</span></div>
+      <div class="algo-stat"><span class="algo-stat-label">Fault Rate</span><span class="algo-stat-val" style="color:var(--amber)">${((r.faults/refs.length)*100).toFixed(1)}%</span></div>
+      <div class="algo-stat"><span class="algo-stat-label">Hit Rate</span><span class="algo-stat-val" style="color:var(--green)">${(((refs.length-r.faults)/refs.length)*100).toFixed(1)}%</span></div>
+    `;
+    grid.appendChild(div);
+  });
+
+  // Chart
+  const labels = refs.map((_, i) => i + 1);
+  const datasets = results.map(r => {
+    let cumFaults = 0;
+    return {
+      label: r.name,
+      data: refs.map((_, idx) => { if(r.faultAt.includes(idx)) cumFaults++; return cumFaults; }),
+      borderColor: r.color, backgroundColor: r.color+'22', fill: true, tension: 0.3, borderWidth: 2, pointRadius: 3
+    };
+  });
+  if (cmpChart) cmpChart.destroy();
+  const ctx = document.getElementById('cmp-chart').getContext('2d');
+  cmpChart = new Chart(ctx, {
+    type: 'line',
+    data: {labels, datasets},
+    options: {
+      responsive: true,
+      plugins: {legend: {labels: {color:'#94a3b8', font:{family:'Space Mono', size:11}}}},
+      scales: {
+        x: {ticks:{color:'#475569'}, grid:{color:'#1e2d47'}, title:{display:true, text:'Reference #', color:'#64748b'}},
+        y: {ticks:{color:'#475569'}, grid:{color:'#1e2d47'}, title:{display:true, text:'Cumulative Page Faults', color:'#64748b'}}
+      }
+    }
+  });
+}
+
+// ===== TABS =====
+function showTab(id) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-'+id).classList.add('active');
+  const tabs = ['simulator','compare','about'];
+  const idx = tabs.indexOf(id);
+  document.querySelectorAll('.tab')[idx].classList.add('active');
+}
+
+// ===== SCROLL REVEAL =====
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); });
+}, {threshold: 0.1});
+document.querySelectorAll('.scroll-reveal').forEach(el => observer.observe(el));
+
+// ===== INIT =====
+resetSim();
+</script>
+</body>
+</html>
